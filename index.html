@@ -513,7 +513,7 @@ nav{background:rgba(10,10,10,.95);backdrop-filter:blur(14px);border-bottom:1px s
 .hero-slide .hero-overlay,.hero-overlay{background:linear-gradient(90deg,rgba(0,0,0,.82) 0%,rgba(0,0,0,.45) 40%,rgba(0,0,0,0) 72%)!important}
 .hero-content-overlay{top:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;padding:18px 6% 30px!important;max-width:620px}
 .hero-content-overlay>*{animation:sube .7s ease both}.hero-content-overlay>h1{animation-delay:.12s}.hero-content-overlay>p{animation-delay:.24s;color:#eee!important}.hero-content-overlay>button{animation-delay:.36s}
-.hero-content-overlay h1{text-shadow:0 2px 18px #000;font-size:clamp(24px,3.4vw,40px)!important}.hero-content-overlay h1 span{background:none!important;-webkit-text-fill-color:currentColor}.hero-content-overlay h1 span:first-child{color:#ffcc00!important}
+.hero-content-overlay h1{text-shadow:0 2px 18px #000;font-size:clamp(24px,3.4vw,40px)!important}.hero-content-overlay h1 span{background:none!important;-webkit-text-fill-color:currentColor!important}.hero-content-overlay h1 span:first-child{color:#ffcc00!important}
 .section-title{margin-bottom:8px!important}.product-img{height:160px}
 .hero-dots{bottom:14px!important}
 .filters{position:sticky;top:0;z-index:20;background:#0a0a0af2!important;justify-content:safe center}
@@ -532,6 +532,7 @@ nav{background:rgba(10,10,10,.95);backdrop-filter:blur(14px);border-bottom:1px s
 @keyframes sube{from{opacity:0;translate:0 22px}to{opacity:1;translate:0 0}}
 @media(max-width:600px){.hero-slider,.hero-img-wrap{height:240px!important}.hero-overlay{background:linear-gradient(0deg,rgba(0,0,0,.85),rgba(0,0,0,.1))!important}.hero-content-overlay{justify-content:flex-end}.hero-content-overlay p,.hero-content-overlay .hero-tag{display:none}.products-grid{grid-template-columns:repeat(2,1fr)!important;gap:10px!important}.product-img{height:140px!important}.filters{justify-content:flex-start}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.hero-slide img[src="banner-2.webp"]{object-position:center 40%}
 </style>
 </head>
 <body>
@@ -1352,6 +1353,7 @@ function renderHero(){
   // Sincronizar heroImgs con heroImg legacy
   var imgs=heroImgs.filter(function(u){return u&&u.length>4;});
   if(heroImg&&imgs.length===0)imgs=[heroImg];
+  imgs=imgs.concat(['banner-1.webp','banner-2.webp']);
   if(heroSliderInterval){clearInterval(heroSliderInterval);heroSliderInterval=null;}
   if(imgs.length>0){
     var slides=imgs.map(function(url,i){
@@ -1370,6 +1372,7 @@ function renderHero(){
 function heroGoTo(idx,relative){
   var imgs=heroImgs.filter(function(u){return u&&u.length>4;});
   if(heroImg&&imgs.length===0)imgs=[heroImg];
+  imgs=imgs.concat(['banner-1.webp','banner-2.webp']);
   var n=imgs.length;if(n<2)return;
   if(relative){heroSliderCurrent=(heroSliderCurrent+idx+n)%n;}
   else{heroSliderCurrent=((idx%n)+n)%n;}
