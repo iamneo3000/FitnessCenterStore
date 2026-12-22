@@ -1120,20 +1120,39 @@ function showLoadingOverlay(show){
   if(el)el.style.display=show?'flex':'none';
 }
 
-// ===== IMGBB — subida de imágenes =====
-var IMGBB_KEY='2611b531505f4e12f0ddfc2c11d81469';
+// ===== SUPABASE STORAGE — subida de imágenes =====
+var IMG_BUCKET='imagenes';
 
-function imgbbUpload(file,onSuccess,onError){
-  var fd=new FormData();
-  fd.append('image',file);
-  fd.append('key',IMGBB_KEY);
-  fetch('https://api.imgbb.com/1/upload',{method:'POST',body:fd})
-    .then(function(r){return r.json();})
-    .then(function(res){
-      if(res&&res.data&&res.data.url){onSuccess(res.data.url);}
-      else{onError('imgbb: respuesta inesperada');}
-    })
-    .catch(onError);
+// Reduce la foto (máx. 1400px, WebP) para ahorrar espacio y transferencia
+function comprimirImagen(file){
+  return new Promise(function(resolve,reject){
+    var url=URL.createObjectURL(file), im=new Image();
+    im.onload=function(){
+      var k=Math.min(1,1400/Math.max(im.width,im.height));
+      var c=document.createElement('canvas');
+      c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob(function(blob){blob?resolve(blob):reject('No se pudo comprimir');},'image/webp',0.8);
+    };
+    im.onerror=function(){URL.revokeObjectURL(url);reject('Archivo de imagen no válido');};
+    im.src=url;
+  });
+}
+
+function subirImagen(file,onSuccess,onError){
+  comprimirImagen(file).then(function(blob){
+    var ext=blob.type==='image/webp'?'webp':'png';
+    var nombre=Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+    return fetch(SUPA_URL+'/storage/v1/object/'+IMG_BUCKET+'/'+nombre,{
+      method:'POST',
+      headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':blob.type,'cache-control':'max-age=31536000'},
+      body:blob
+    }).then(function(r){
+      if(!r.ok)return r.text().then(function(t){throw new Error(r.status+' '+t);});
+      onSuccess(SUPA_URL+'/storage/v1/object/public/'+IMG_BUCKET+'/'+nombre);
+    });
+  }).catch(onError);
 }
 
 
@@ -1267,16 +1286,16 @@ function handleHeroUpload(input){
   var reader=new FileReader();
   reader.onload=function(e){prev.src=e.target.result;prev.style.display='block';ph.style.display='none';};
   reader.readAsDataURL(file);
-  // Subir a imgbb
+  // Subir a Supabase Storage
   showToast('Subiendo banner...');
-  imgbbUpload(file,function(url){
+  subirImagen(file,function(url){
     currentHeroImg=url;
     prev.src=url;
     prev.style.display='block';
     ph.style.display='none';
     showToast('Banner listo — presiona Guardar banner ✓');
   },function(err){
-    console.error('imgbb hero error:',err);
+    console.error('Error banner:',err);
     showToast('Error al subir el banner — reintenta');
   });
 }
@@ -1605,9 +1624,9 @@ function handleImgUpload(input){
   var reader=new FileReader();
   reader.onload=function(e){prev.src=e.target.result;prev.style.display='block';ph.style.display='none';};
   reader.readAsDataURL(file);
-  // Subir a imgbb
+  // Subir a Supabase Storage
   ph.innerHTML='<span style="font-size:13px;color:var(--yellow)">Subiendo imagen...</span>';
-  imgbbUpload(file,function(url){
+  subirImagen(file,function(url){
     currentImg=url;
     prev.src=url;
     prev.style.display='block';
@@ -1615,7 +1634,7 @@ function handleImgUpload(input){
     ph.innerHTML='<span style="font-size:28px">📷</span><span>Toca para subir foto</span>';
     showToast('Imagen subida ✓');
   },function(err){
-    console.error('imgbb error:',err);
+    console.error('Error imagen:',err);
     ph.innerHTML='<span style="font-size:28px">📷</span><span>Toca para subir foto</span>';
     showToast('Error al subir imagen — reintenta');
   });
@@ -1739,7 +1758,7 @@ function removeHeroSlide(idx){
 function handleHeroSlideUpload(input,idx){
   if(!input.files||!input.files[0])return;
   showToast('Subiendo imagen '+(idx+1)+'...');
-  imgbbUpload(input.files[0],function(url){
+  subirImagen(input.files[0],function(url){
     heroImgs[idx]=url;lsave('heroImgs',heroImgs);
     gsSetConfig('hero_imgs',JSON.stringify(heroImgs));
     renderHeroSlidesAdmin();renderHero();
