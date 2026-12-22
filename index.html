@@ -1828,7 +1828,7 @@ function verPedidos(){
   api('/rest/v1/pedidos?select=*&order=id.desc&limit=200').then(function(l){
     var total=l.filter(function(p){return p.estado!=='cancelado'&&p.estado!=='nuevo';}).reduce(function(a,p){return a+Number(p.total);},0);
     var o=document.getElementById('panel-pedidos');o.style.display='block';
-    o.innerHTML='<button class="filter-chip" onclick="this.parentNode.style.display=\'none\'">✕ Cerrar</button><h2>Pedidos ('+l.length+') · Ventas cobradas $'+total.toFixed(2)+'</h2>'
+    o.innerHTML='<button class="filter-chip" onclick="this.parentNode.style.display=\'none\'">✕ Cerrar</button> <button class="filter-chip" onclick="nuevoCupon()">🏷️ Cupón</button> <button class="filter-chip" onclick="verClientes()">👥 Clientes</button> <button class="filter-chip" onclick="verReportes()">📊 Reportes</button> <button class="filter-chip" onclick="editarCategorias()">🗂️ Categorías</button> <button class="filter-chip" onclick="verPedidos()">📋 Lista</button><h2>Pedidos ('+l.length+') · Ventas cobradas $'+total.toFixed(2)+'</h2>'
     +l.map(function(p){return '<div style="border:1px solid #444;border-radius:10px;padding:12px;margin:8px 0"><b>FCS-'+p.id+'</b> · '+esc(p.nombre)+' · '+esc(p.telefono)+'<br>'+esc(p.direccion)+'<br>'
       +p.items.map(function(i){return i.qty+'× '+esc(i.name);}).join(', ')+'<br><b>$'+Number(p.total).toFixed(2)+'</b> · '+esc(p.metodo)
       +' <select onchange="cambiarEstado('+p.id+',this.value)">'+ESTADOS.map(function(e){return '<option'+(e===p.estado?' selected':'')+'>'+e+'</option>';}).join('')+'</select></div>';}).join('');
@@ -1851,6 +1851,103 @@ updateCarts=function(){contarBase();lsave('cart',cart);};
 cart=lload('cart',[]);contarBase();
 document.getElementById('login-user').placeholder='Correo';
 document.getElementById('login-user').type='email';
+</script>
+<script>
+// ===== CUPONES Y SEGUIMIENTO =====
+var cupon={codigo:'',pct:0};
+document.getElementById('c-phone').insertAdjacentHTML('afterend','<div style="display:flex;gap:8px;margin-top:8px"><input id="c-cupon" placeholder="Cupón (opcional)" style="flex:1;padding:10px;border-radius:8px;text-transform:uppercase"><button type="button" class="filter-chip" onclick="aplicarCupon()">Aplicar</button></div>');
+function aplicarCupon(){
+  var c=document.getElementById('c-cupon').value.trim().toUpperCase();
+  api('/rest/v1/rpc/validar_cupon','POST',{p_codigo:c}).then(function(p){
+    cupon={codigo:p?c:'',pct:p||0};showToast(p?'Cupón aplicado: -'+p+'%':'Cupón no válido');
+  }).catch(function(e){showToast(e.message);});
+}
+['openQRModal','openCashModal'].forEach(function(n){
+  var base=window[n];
+  window[n]=function(total,zone,sub,ship){var d=Math.round(sub*cupon.pct)/100;base(total-d,zone,sub-d,ship);};
+});
+var apiBase=api;
+api=function(path,method,body){
+  if(path.indexOf('rpc/crear_pedido')>-1)body.p_cupon=cupon.codigo;
+  return apiBase(path,method,body).then(function(d){
+    if(path.indexOf('rpc/crear_pedido')>-1){cupon={codigo:'',pct:0};document.getElementById('c-cupon').value='';}
+    return d;
+  });
+};
+function nuevoCupon(){
+  var c=(prompt('Código del cupón (ej. VERANO10)')||'').trim().toUpperCase();if(!c)return;
+  var p=parseInt(prompt('Porcentaje de descuento (1-90). Escribe 0 para desactivarlo'),10);
+  if(!(p>=0&&p<=90)){showToast('Porcentaje no válido');return;}
+  fetch(SUPA_URL+'/rest/v1/cupones',{method:'POST',headers:SUPA_UPSERT,body:JSON.stringify({codigo:c,porcentaje:p})})
+  .then(function(r){showToast(r.ok?'Cupón guardado ✓':'No se pudo guardar');});
+}
+function consultarPedido(){
+  var n=(prompt('Número de pedido (solo los dígitos)')||'').replace(/\D/g,'');if(!n)return;
+  var t=(prompt('Celular con el que compraste')||'').replace(/[\s-]/g,'');if(!t)return;
+  api('/rest/v1/rpc/consultar_pedido','POST',{p_num:+n,p_telefono:t}).then(function(r){
+    alert(r?'Pedido FCS-'+n+'\nEstado: '+r.estado+'\nTotal: $'+Number(r.total).toFixed(2):'No encontramos ese pedido');
+  }).catch(function(e){showToast(e.message);});
+}
+document.getElementById('products-grid').insertAdjacentHTML('afterend','<button class="filter-chip" onclick="consultarPedido()" style="display:block;margin:20px auto">📦 Consultar mi pedido</button>');
+</script>
+<script>
+// ===== CLIENTES, REPORTES, CATEGORÍAS Y PORTADA =====
+function panel(titulo,html){
+  var o=document.getElementById('panel-pedidos');o.style.display='block';
+  o.innerHTML='<button class="filter-chip" onclick="verPedidos()">← Pedidos</button><h2>'+titulo+'</h2>'+(html||'<p>Sin datos todavía</p>');
+}
+function tabla(filas){return filas.length?'<table style="width:100%;border-collapse:collapse">'+filas.map(function(f){return '<tr>'+f.map(function(c){return '<td style="border-bottom:1px solid #333;padding:8px">'+esc(c)+'</td>';}).join('')+'</tr>';}).join('')+'</table>':'';}
+function pedidosValidos(fn){api('/rest/v1/pedidos?select=*&order=id.desc&limit=1000').then(function(l){fn(l.filter(function(p){return p.estado!=='cancelado';}));}).catch(function(e){showToast(e.message);});}
+function sumar(m,k,v){m[k]=(m[k]||0)+v;}
+function verClientes(){pedidosValidos(function(l){
+  var m={};l.forEach(function(p){var c=m[p.telefono]||(m[p.telefono]={n:p.nombre,t:p.telefono,q:0,s:0});c.q++;c.s+=Number(p.total);});
+  panel('Clientes',tabla(Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return b.s-a.s;}).map(function(c){return [c.n,c.t,c.q+' pedido(s)','$'+c.s.toFixed(2)];})));
+});}
+function verReportes(){pedidosValidos(function(l){
+  var mes={},prod={};
+  l.forEach(function(p){
+    if(p.estado!=='nuevo')sumar(mes,new Date(p.creado).toLocaleDateString('es-EC',{month:'long',year:'numeric'}),Number(p.total));
+    p.items.forEach(function(i){sumar(prod,i.name,i.qty);});
+  });
+  var bajos=products.filter(function(p){return p.stock<=3;}).map(function(p){return [p.name,'quedan '+p.stock];});
+  panel('Reportes','<h3>Ventas cobradas por mes</h3>'+tabla(Object.keys(mes).map(function(k){return [k,'$'+mes[k].toFixed(2)];}))
+    +'<h3>Más pedidos</h3>'+tabla(Object.keys(prod).sort(function(a,b){return prod[b]-prod[a];}).slice(0,10).map(function(k){return [k,prod[k]+' uds.'];}))
+    +'<h3>Stock bajo</h3>'+tabla(bajos));
+});}
+
+var categorias=lload('categorias',['⚖️ Pesas','🏃 Cardio','💊 Suplementos','👕 Ropa','🎽 Accesorios','🎧 Audio']);
+function datosCat(t){
+  var p=t.trim().split(' '),emoji=p.length>1?p.shift():'🏷️',nombre=p.join(' ');
+  return {emoji:emoji,nombre:nombre,id:nombre.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g,'')};
+}
+var barra=document.querySelector('.filter-chip').parentNode;
+function pintarCategorias(){
+  var l=categorias.map(datosCat);
+  barra.innerHTML=[{id:'all',emoji:'',nombre:'Todos'}].concat(l).map(function(c){return '<button class="filter-chip'+(currentFilter===c.id?' active':'')+'" onclick="filterProducts(\''+c.id+'\',this)">'+esc(c.emoji+' '+c.nombre)+'</button>';}).join('');
+  document.getElementById('p-cat').innerHTML=l.map(function(c){return '<option value="'+c.id+'">'+esc(c.nombre)+'</option>';}).join('');
+  document.getElementById('portada-cats').innerHTML=l.map(function(c){return '<button onclick="irA(\''+c.id+'\')" style="flex:1;min-width:110px;padding:16px 8px;border-radius:14px;border:1px solid #f5c80055;background:#161616;color:#fff;cursor:pointer"><div style="font-size:30px">'+esc(c.emoji)+'</div><b>'+esc(c.nombre)+'</b></button>';}).join('');
+}
+function irA(id){filterProducts(id,null);pintarCategorias();document.getElementById('products-grid').scrollIntoView({behavior:'smooth'});}
+function editarCategorias(){
+  var t=prompt('Categorías separadas por coma (emoji, espacio, nombre)',categorias.join(', '));if(!t)return;
+  var n=t.split(',').map(function(x){return x.trim();}).filter(function(x){return x&&datosCat(x).id;});if(!n.length)return;
+  categorias=n;lsave('categorias',n);gsSetConfig('categorias',JSON.stringify(n));pintarCategorias();showToast('Categorías actualizadas ✓');
+}
+var filtrarCat=filterProducts;
+filterProducts=function(id,b){
+  filtrarCat(id,b);
+  var c=categorias.map(datosCat).filter(function(x){return x.id===id;})[0];
+  document.getElementById('section-label').textContent=c?c.emoji+' '+c.nombre:'🏆 Todos los productos';
+};
+barra.insertAdjacentHTML('beforebegin','<div style="padding:16px;color:#fff"><div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:13px;margin-bottom:14px"><span>🚚 Envío a tu puerta</span><span>💵 Efectivo o transferencia</span><span>💬 Atención por WhatsApp</span></div><div id="portada-cats" style="display:flex;gap:10px;flex-wrap:wrap"></div><div id="portada-ofertas"></div></div>');
+function pintarOfertas(){
+  var l=products.filter(function(p){return p.oldPrice>p.price&&p.stock>0;}).slice(0,4);
+  document.getElementById('portada-ofertas').innerHTML=l.length?'<h3 style="margin:18px 0 8px">🔥 Ofertas</h3><div style="display:flex;gap:10px;flex-wrap:wrap">'+l.map(function(p){return '<button onclick="openDetail('+p.id+')" style="flex:1;min-width:150px;padding:12px;border-radius:12px;border:0;background:#f5c800;color:#000;cursor:pointer"><b>-'+Math.round(100-p.price*100/p.oldPrice)+'%</b><br>'+esc(p.name)+'<br><b>$'+p.price+'</b></button>';}).join('')+'</div>':'';
+}
+var renderBase=renderProducts;
+renderProducts=function(l){renderBase(l);pintarOfertas();};
+pintarCategorias();
+api('/rest/v1/config?clave=eq.categorias&select=valor').then(function(r){if(r[0]){categorias=JSON.parse(r[0].valor);lsave('categorias',categorias);pintarCategorias();}}).catch(function(){});
 </script>
 </body>
 </html>
