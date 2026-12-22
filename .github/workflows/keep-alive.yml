@@ -1,51 +1,32 @@
-name: 🏋️ Fitness Center Store — Keep Alive
+name: Fitness Center Store - Keep Alive
 
 on:
   schedule:
-    - cron: '0 */12 * * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
 
+permissions:
+  actions: write
+
 jobs:
-  ping-supabase:
-    name: Ping Supabase para evitar pausa
+  ping:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    continue-on-error: true
-
+    env:
+      URL: https://xnlumxmzmcfpamjfsyec.supabase.co/rest/v1
+      KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhubHVteG16bWNmcGFtamZzeWVjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA2MjYwNTYsImV4cCI6MjA5NjIwMjA1Nn0.m_a4pmDwStboxL0rXJo71wOq9vWBLKN0lnO00gw4tY8
     steps:
-      - name: 📡 Ping Supabase — tabla config
+      - name: Escribir y leer en la base de datos
         run: |
-          echo "🏋️ Haciendo ping a Supabase — $(date)"
+          curl --fail-with-body -sS --retry 3 -X POST "$URL/rpc/keepalive" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{}'
+          for i in 1 2 3; do
+            curl --fail-with-body -sS --retry 3 "$URL/productos?select=id&limit=5" \
+              -H "apikey: $KEY" -H "Authorization: Bearer $KEY"
+          done
 
-          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
-            "https://xnlumxmzmcfpamjfsyec.supabase.co/rest/v1/config?select=clave&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
-
-          echo "HTTP Status config: $RESPONSE"
-          [ "$RESPONSE" = "200" ] && echo "✅ Supabase activo" || echo "⚠️ Respuesta: $RESPONSE"
-
-      - name: 📡 Ping Supabase — tabla productos
-        run: |
-          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
-            "https://xnlumxmzmcfpamjfsyec.supabase.co/rest/v1/productos?select=id&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
-
-          echo "HTTP Status productos: $RESPONSE"
-          [ "$RESPONSE" = "200" ] && echo "✅ Tabla productos OK" || echo "⚠️ Respuesta: $RESPONSE"
-
-      - name: 🌐 Ping GitHub Pages
-        run: |
-          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
-            "https://iamneo3000.github.io/FitnessCenterStore/")
-          echo "GitHub Pages: $RESPONSE"
-          [ "$RESPONSE" = "200" ] && echo "✅ Sitio activo" || echo "⚠️ Status: $RESPONSE"
-
-      - name: 📊 Resumen
-        run: |
-          echo "================================================"
-          echo "  🏋️ FITNESS CENTER STORE — KEEP ALIVE"
-          echo "  Fecha: $(date '+%Y-%m-%d %H:%M:%S UTC')"
-          echo "  Frecuencia: cada 12 horas"
-          echo "================================================"
+      - name: Evitar que GitHub desactive este workflow (60 dias sin commits)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-alive.yml/enable"
